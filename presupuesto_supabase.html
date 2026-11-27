@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Control de Presupuesto</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#eef2f3;--card:#fff;--text:#2d3b3f;--muted:#6b7c80;--brand:#1f7a6d;--brand2:#2e9e5b;--line:#dde5e7;--bad:#d9534f}
+@media (prefers-color-scheme:dark){:root{--bg:#10181a;--card:#1a2528;--text:#e6eeef;--muted:#93a6a9;--brand:#2a9d8c;--brand2:#3dbb72;--line:#2a393d;--bad:#ef7b77}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Helvetica Neue",Arial,sans-serif;line-height:1.4}
+header{background:var(--brand);color:#fff;padding:14px 16px;position:sticky;top:0;z-index:5}
+header div{max-width:1100px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:8px}
+header h1{margin:0;font-size:1.2rem;font-weight:600}
+header button{background:rgba(255,255,255,.2);padding:6px 12px;font-size:.85rem}
+main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:1fr}
+@media(min-width:800px){main{grid-template-columns:1fr 1fr}.full{grid-column:1/-1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.card h2{margin:0;padding:10px 14px;font-size:.95rem;text-transform:uppercase;letter-spacing:.04em;background:var(--brand);color:#fff}
+.card .b{padding:14px}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}
+.summary div{padding:14px 6px;border-right:1px solid var(--line)}.summary div:last-child{border:0}
+.summary small{color:var(--muted);display:block;font-size:.72rem;text-transform:uppercase}
+.summary b{font-size:1.15rem}
+.pos{color:var(--brand2)}.neg{color:var(--bad)}
+form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+input,select{padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font-size:1rem;min-width:0;flex:1 1 120px}
+button{background:var(--brand2);color:#fff;border:0;border-radius:6px;padding:10px 16px;font-size:1rem;cursor:pointer;font-weight:600}
+button.x{background:none;color:var(--muted);padding:2px 8px;font-size:1.2rem}
+button.alt{background:none;color:var(--brand);text-decoration:underline;padding:6px}
+ul{list-style:none;margin:0;padding:0}
+li.row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);gap:8px}
+li.row:last-child{border:0}
+.empty{color:var(--muted);text-align:center;padding:8px}
+.env{padding:10px 0;border-bottom:1px solid var(--line)}.env:last-child{border:0}
+.env .t{display:flex;justify-content:space-between;font-weight:600;gap:8px}
+.env .s{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);margin-top:4px;flex-wrap:wrap;gap:4px}
+.bar{height:10px;background:var(--line);border-radius:5px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--brand2)}
+.chart{display:flex;flex-direction:column;align-items:center;gap:12px}
+.chart svg{width:100%;max-width:240px;height:auto}
+.legend{width:100%;font-size:.88rem}
+.legend div{display:flex;align-items:center;gap:8px;padding:3px 0}
+.legend i{width:12px;height:12px;border-radius:3px;flex:none}
+.legend span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.legend em{font-style:normal;color:var(--muted);white-space:nowrap}
+#auth{max-width:380px;margin:40px auto;padding:0 16px}
+#auth form{flex-direction:column}
+#msg{color:var(--bad);font-size:.9rem;min-height:1.2em;margin:0 0 8px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header><div><h1>💰 Control de Presupuesto</h1><button id="out" class="hide">Salir</button></div></header>
+
+<div id="auth">
+<div class="card"><h2 id="aT">Iniciar sesión</h2><div class="b">
+<form id="fA"><input id="aE" type="email" placeholder="Correo" required autocomplete="email"><input id="aP" type="password" placeholder="Contraseña (mín. 6)" minlength="6" required autocomplete="current-password"><button id="aB">Entrar</button></form>
+<p id="msg"></p>
+<button class="alt" id="aS" type="button">¿No tienes cuenta? Regístrate</button>
+</div></div></div>
+
+<main id="app" class="hide">
+<section class="card full"><div class="summary">
+<div><small>Ingresos</small><b id="sI">$0.00</b></div>
+<div><small>Presupuestado</small><b id="sP">$0.00</b></div>
+<div><small>Gastado</small><b id="sG">$0.00</b></div>
+</div></section>
+
+<section class="card"><h2>Ingresos presupuestados</h2><div class="b">
+<form id="fI"><input id="iN" placeholder="Fuente (ej. Salario)" required><input id="iM" type="number" step="0.01" min="0" placeholder="Monto" required><button>Agregar</button></form>
+<ul id="lI"></ul></div></section>
+
+<section class="card"><h2>Gastos presupuestados</h2><div class="b">
+<form id="fP"><input id="pN" placeholder="Categoría (ej. Comida)" required><input id="pM" type="number" step="0.01" min="0" placeholder="Monto" required><button>Agregar</button></form>
+<ul id="lP"></ul></div></section>
+
+<section class="card full"><h2>Gastos reales</h2><div class="b">
+<form id="fG"><select id="gC" required></select><input id="gD" placeholder="Descripción"><input id="gM" type="number" step="0.01" min="0" placeholder="Monto" required><button>Agregar</button></form>
+<ul id="lG"></ul></div></section>
+
+<section class="card full"><h2>Sobres (presupuestado − gastado)</h2><div class="b" id="env"></div></section>
+
+<section class="card"><h2>Distribución presupuestada</h2><div class="b chart" id="c1"></div></section>
+<section class="card"><h2>Distribución gastada</h2><div class="b chart" id="c2"></div></section>
+</main>
+
+<script>
+const SUPABASE_URL="https://pdaorduhgwdcfakenxtg.supabase.co";
+const SUPABASE_KEY="sb_publishable_vGgq_x4p_QBZj94pzFe-Zw_UzCTkBpd";
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const T={inc:"ingresos_presupuestados",bud:"gastos_presupuestados",exp:"gastos_reales"};
+const COL=["#1f7a6d","#2e9e5b","#e0a030","#d9534f","#4a86c5","#8e5bb5","#e07a3a","#3aa8b5","#a3b83a","#c45b8a"];
+let S={inc:[],bud:[],exp:[]},registro=false;
+const $=i=>document.getElementById(i);
+const $$=n=>"$"+(+n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const sum=a=>a.reduce((t,x)=>t+Number(x.monto),0);
+const err=e=>{if(e){alert("Error: "+e.message);return true}};
+
+/* ---------- Autenticación ---------- */
+$("aS").onclick=()=>{registro=!registro;$("aT").textContent=registro?"Crear cuenta":"Iniciar sesión";$("aB").textContent=registro?"Registrarme":"Entrar";$("aS").textContent=registro?"¿Ya tienes cuenta? Inicia sesión":"¿No tienes cuenta? Regístrate";$("msg").textContent=""};
+$("fA").addEventListener("submit",async e=>{
+  e.preventDefault();$("msg").textContent="";
+  const email=$("aE").value.trim(),password=$("aP").value;
+  const r=registro?await db.auth.signUp({email,password}):await db.auth.signInWithPassword({email,password});
+  if(r.error){$("msg").textContent=r.error.message;return}
+  if(registro&&!r.data.session){$("msg").style.color="var(--brand2)";$("msg").textContent="Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión.";return}
+});
+$("out").onclick=()=>db.auth.signOut();
+db.auth.onAuthStateChange((_ev,session)=>{
+  const on=!!session;
+  $("auth").classList.toggle("hide",on);$("app").classList.toggle("hide",!on);$("out").classList.toggle("hide",!on);
+  if(on)load();else S={inc:[],bud:[],exp:[]};
+});
+
+/* ---------- Datos ---------- */
+async function load(){
+  const [a,b,c]=await Promise.all([
+    db.from(T.inc).select("*").order("created_at"),
+    db.from(T.bud).select("*").order("created_at"),
+    db.from(T.exp).select("*").order("created_at",{ascending:false})]);
+  if(err(a.error)||err(b.error)||err(c.error))return;
+  S={inc:a.data,bud:b.data,exp:c.data};render();
+}
+async function add(k,row){
+  const {data,error}=await db.from(T[k]).insert(row).select().single();
+  if(err(error))return;
+  k==="exp"?S.exp.unshift(data):S[k].push(data);render();
+}
+async function del(k,id){
+  const {error}=await db.from(T[k]).delete().eq("id",id);
+  if(err(error))return;
+  S[k]=S[k].filter(x=>x.id!==id);
+  if(k==="bud")S.exp=S.exp.filter(x=>x.gasto_presupuestado_id!==id);
+  render();
+}
+
+/* ---------- Render ---------- */
+function pie(id,data){
+  const tot=sum(data),el=$(id);
+  if(!tot){el.innerHTML='<div class="empty">Sin datos</div>';return}
+  let a=-Math.PI/2,p="";
+  data.forEach((d,i)=>{
+    const c=COL[i%COL.length],f=d.monto/tot;
+    if(f>=.9999){p+=`<circle cx="100" cy="100" r="90" fill="${c}"/>`;return}
+    const b=a+f*2*Math.PI,x1=100+90*Math.cos(a),y1=100+90*Math.sin(a),x2=100+90*Math.cos(b),y2=100+90*Math.sin(b);
+    p+=`<path d="M100 100L${x1} ${y1}A90 90 0 ${f>.5?1:0} 1 ${x2} ${y2}Z" fill="${c}"/>`;a=b;
+  });
+  el.innerHTML=`<svg viewBox="0 0 200 200">${p}</svg><div class="legend">`+
+   data.map((d,i)=>`<div><i style="background:${COL[i%COL.length]}"></i><span>${esc(d.nombre)}</span><em>${$$(d.monto)} · ${(d.monto/tot*100).toFixed(1)}%</em></div>`).join("")+"</div>";
+}
+function list(id,arr,k,extra){
+  $(id).innerHTML=arr.length?arr.map(x=>`<li class="row"><span>${esc(x.nombre??x.descripcion??"Gasto")}${extra?extra(x):""}</span><span><b>${$$(x.monto)}</b><button class="x" onclick="del('${k}','${x.id}')" aria-label="Eliminar">×</button></span></li>`).join(""):'<li class="empty">Sin registros</li>';
+}
+function render(){
+  $("sI").textContent=$$(sum(S.inc));$("sP").textContent=$$(sum(S.bud));$("sG").textContent=$$(sum(S.exp));
+  list("lI",S.inc,"inc");list("lP",S.bud,"bud");
+  const nm=id=>(S.bud.find(x=>x.id===id)||{}).nombre||"—";
+  list("lG",S.exp,"exp",x=>` <small style="color:var(--muted)">· ${esc(nm(x.gasto_presupuestado_id))}${x.descripcion?" · "+esc(x.descripcion):""}</small>`);
+  const sel=$("gC"),v=sel.value;
+  sel.innerHTML=S.bud.length?S.bud.map(b=>`<option value="${b.id}">${esc(b.nombre)}</option>`).join(""):'<option value="">Crea un gasto presupuestado</option>';
+  if(v)sel.value=v;
+  $("env").innerHTML=S.bud.length?S.bud.map(b=>{
+    const g=sum(S.exp.filter(e=>e.gasto_presupuestado_id===b.id)),r=b.monto-g,pc=b.monto>0?Math.min(100,g/b.monto*100):0;
+    return `<div class="env"><div class="t"><span>${esc(b.nombre)}</span><span class="${r<0?"neg":"pos"}">${$$(r)}</span></div><div class="bar"><i style="width:${pc}%;${r<0?"background:var(--bad)":""}"></i></div><div class="s"><span>Presupuestado: ${$$(b.monto)}</span><span>Gastado: ${$$(g)}</span></div></div>`}).join(""):'<div class="empty">Agrega gastos presupuestados</div>';
+  pie("c1",S.bud);
+  pie("c2",S.bud.map(b=>({nombre:b.nombre,monto:sum(S.exp.filter(e=>e.gasto_presupuestado_id===b.id))})).filter(x=>x.monto>0));
+}
+
+/* ---------- Formularios ---------- */
+function bind(f,fn){$(f).addEventListener("submit",async e=>{e.preventDefault();const form=e.target;await fn();form.reset()})}
+bind("fI",()=>add("inc",{nombre:$("iN").value.trim(),monto:+$("iM").value}));
+bind("fP",()=>add("bud",{nombre:$("pN").value.trim(),monto:+$("pM").value}));
+bind("fG",()=>{const c=$("gC").value;if(!c)return;return add("exp",{gasto_presupuestado_id:c,descripcion:$("gD").value.trim()||null,monto:+$("gM").value})});
+</script>
+</body>
+</html>
